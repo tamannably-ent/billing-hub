@@ -74,12 +74,18 @@ export const authOptions: NextAuthOptions = {
           superAdminEmail && user.email?.toLowerCase() === superAdminEmail
             ? 'ADMIN'
             : (user as any).role;
+
+            token.isSuperAdmin = Boolean(superAdminEmail && user.email?.toLocaleLowerCase() === superAdminEmail)
       }
       return token;
     },
     
-    async session({ session, token }) {
-      if (session.user) (session.user as any).role = token.role;
+    async session({ session, token }: any) {
+      if (session.user) {
+        (session.user as any).role = token.role;
+
+        session.user.isSuperAdmin = token.isSuperAdmin;
+      }
       return session;
     }
   },

@@ -1,0 +1,218 @@
+// app/dashboard/search/page.tsx
+'use client';
+
+import React, { useState } from 'react';
+import { searchAllClientLedgerRecords } from '@/app/actions/searchLedger';
+
+export default function SearchLedgerPage() {
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [records, setRecords] = useState<any[]>([]);
+  const [searched, setSearched] = useState(false);
+
+  const handleSearchExecute = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!query.trim()) return;
+    setLoading(true);
+    
+    const res = await searchAllClientLedgerRecords(query);
+    if (res.success && res.records) {
+      setRecords(res.records);
+    }
+    setSearched(true);
+    setLoading(false);
+  };
+
+  return (
+    <div className="space-y-6 max-w-5xl mx-auto p-2">
+      {/* Search Header Brand Title */}
+      <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <h1 className="text-2xl font-black text-gray-900 tracking-tight">🔎 Subscriber Lifecycle Lookups</h1>
+        <p className="text-xs text-gray-500 mt-1">
+          Input a Telephone number or Account identity marker to generate an uncompressed itemized billing timeline.
+        </p>
+      </div>
+
+      {/* Main Bar Search Form */}
+      <form onSubmit={handleSearchExecute} className="flex gap-3 bg-white p-4 rounded-xl border shadow-sm">
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search by Telephone number (e.g., 08392-200123) or Account number..."
+          className="flex-1 rounded-xl border border-gray-300 px-4 py-3 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium placeholder:text-gray-400"
+        />
+        <button
+          type="submit"
+          disabled={loading}
+          className="rounded-xl bg-gray-900 hover:bg-slate-800 text-white font-bold text-sm px-6 py-3 transition-colors shadow-sm disabled:opacity-40"
+        >
+          {loading ? 'Searching...' : 'Search Records'}
+        </button>
+      </form>
+
+      {/* SEARCH TIMELINE RESULTS VIEWPORT */}
+      <div className="space-y-6">
+        {loading ? (
+          <div className="py-20 text-center text-sm font-bold text-gray-400 animate-pulse uppercase tracking-wider">
+            🔄 Querying MongoDB Atlas Connection Pools...
+          </div>
+        ) : records.length > 0 ? (
+          records.map((rec, index) => (
+            <div key={index} className="bg-white rounded-2xl border border-gray-200 shadow-md overflow-hidden hover:shadow-lg transition-shadow">
+              
+              {/* Card Ribbon Heading */}
+              <div className="bg-slate-900 px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-white">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono font-black bg-blue-600 px-2.5 py-1 rounded-lg">
+                    {rec.billingMonth}
+                  </span>
+                  <h3 className="text-sm font-black tracking-wide">
+                    Account: <span className="font-mono text-blue-400">{rec.account}</span> • Identity Key: <span className="font-mono text-emerald-400">{rec.phone}</span>
+                  </h3>
+                </div>
+                <span className="text-[10px] font-black uppercase tracking-wider bg-slate-800 px-2.5 py-1 rounded border border-slate-700">
+                  Network type: {rec.type}
+                </span>
+              </div>
+              {/* app/dashboard/search/page.tsx (Part 3 - Layman Itemized Variable Ledger Cards Grid) */}
+              <div className="p-6 space-y-6">
+                
+                {/* Section A: Core System Parameters Grid */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-medium border-b border-gray-100 pb-4">
+                  <div><span className="text-gray-400 block text-[10px] uppercase font-bold">BB User ID</span><span className="text-gray-900 font-mono font-bold">{rec.bbId}</span></div>
+                  <div><span className="text-gray-400 block text-[10px] uppercase font-bold">Olt IP Address</span><span className="text-gray-900 font-mono">{rec.oltIp}</span></div>
+                  <div><span className="text-gray-400 block text-[10px] uppercase font-bold">Maint Franchisee Code</span><span className="text-gray-900">{rec.maintFranchisee}</span></div>
+                  <div><span className="text-gray-400 block text-[10px] uppercase font-bold">Commence Date</span><span className="text-gray-900 font-mono">{rec.startDate}</span></div>
+                </div>
+
+                {/* Section B: All Possible Values Row Breakdown Sheet (The Exact Image Headers Mapping Grid) */}
+                <div>
+                  <h4 className="text-[11px] font-black uppercase tracking-wider text-slate-400 mb-3">Itemized Statement Components</h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 font-mono text-[11px]">
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Bill Number</span>
+                      <span className="text-gray-900 font-bold break-all">{rec.billNumber}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Billing Cycle ID</span>
+                      <span className="text-gray-900 font-bold">{rec.billingCycleId}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Comm Type</span>
+                      <span className="text-gray-800 font-semibold">{rec.commType}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Franchisee Svc Code</span>
+                      <span className="text-gray-800 font-semibold">{rec.franchiseeServiceCode}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Gross Bill Amount</span>
+                      <span className="text-gray-900 font-bold text-slate-800">₹{rec.billAmount.toLocaleString('en-IN')}</span>
+                    </div>
+
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Paid Amount</span>
+                      <span className="text-gray-900 font-bold">₹{rec.paidAmount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Settled Charge</span>
+                      <span className="text-gray-900 font-bold">₹{rec.settledCharge.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">FTTH FMC Cost</span>
+                      <span className="text-gray-900 font-bold">₹{rec.ftthFmc.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">FTTH Discount Log</span>
+                      <span className="text-red-600 font-bold">-₹{rec.ftthDis.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">OTT Fee Log</span>
+                      <span className="text-gray-900 font-bold">₹{rec.ottFee.toLocaleString('en-IN')}</span>
+                    </div>
+
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">BB Usage Volume</span>
+                      <span className="text-gray-900 font-bold">₹{rec.ftthbbUsage.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">BB Usage Discount</span>
+                      <span className="text-red-500 font-bold">-₹{rec.ftthbbUsageDiscount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Voice (V) Usage</span>
+                      <span className="text-gray-900 font-bold">₹{rec.ftthvUsage.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Voice Discount Log</span>
+                      <span className="text-red-500 font-bold">-₹{rec.ftthvUsageDiscount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">FTTH ONT Rental Fee</span>
+                      <span className="text-gray-900 font-bold">₹{rec.ftthOntFee.toLocaleString('en-IN')}</span>
+                    </div>
+
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">ONT Discount Log</span>
+                      <span className="text-red-500 font-bold">-₹{rec.ftthOntDis.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">ONT Percent Rent</span>
+                      <span className="text-gray-900 font-bold">{rec.ftthOntPercent}%</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Credit Note Adj</span>
+                      <span className="text-gray-900 font-bold">₹{rec.creditNote.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Payment Reversal</span>
+                      <span className="text-gray-900 font-bold">₹{rec.paymentReversal.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-gray-50 border rounded-xl p-3">
+                      <span className="text-gray-400 block text-[9px] font-bold uppercase tracking-wide">Dark Fiber Loop</span>
+                      <span className="text-purple-600 font-bold">₹{rec.darkFiber.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section C: Itemized Remarks Metadata Notes */}
+                <div className="text-xs bg-gray-50 px-4 py-3 rounded-xl border border-gray-100 flex items-center gap-2">
+                  <span className="text-gray-400 font-bold uppercase text-[10px]">Audit Remarks Note:</span>
+                  <span className="text-gray-700 italic font-medium">{rec.remarks}</span>
+                </div>
+
+                {/* 🛠️ SECTION D: HIGH-LIGHTED FINAL REVENUE SHARE BANNER */}
+                <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl px-5 py-4 flex items-center justify-between shadow-md shadow-blue-600/10">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">💰</span>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-blue-200 tracking-wider block leading-none">Net Allocated Commission</span>
+                      <span className="text-xs font-semibold text-white mt-0.5 inline-block">Calculated Share Ratio Allocation Factor: {rec.sharePercent}%</span>
+                    </div>
+                  </div>
+                  
+                  {/* High Visibility Grand Total highlighted indicator */}
+                  <div className="text-right">
+                    <span className="text-2xl font-black font-mono tracking-tight text-white block">
+                      ₹{rec.revenueShare.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          ))
+        ) : searched ? (
+          <div className="bg-white rounded-xl border p-12 text-center text-sm font-bold text-gray-400 shadow-sm animate-fadeIn">
+            ❌ No active billing records discovered matching the search identity query criteria.
+          </div>
+        ) : (
+          <div className="bg-slate-900/5 rounded-xl border-2 border-dashed border-gray-200 p-16 text-center text-sm font-bold text-gray-400 select-none">
+            🎯 Enter an identity query above to construct an itemized ledger summary card.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

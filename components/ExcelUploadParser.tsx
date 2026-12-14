@@ -5,7 +5,7 @@ import React, { useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
 
 interface ExcelUploadParserProps {
-  onDataParsed: (data: any[]) => void;
+  onDataParsed: (data: any[], uploadedFileName: string) => void;
   onUploadStart?: () => void;
   onUploadError?: (error: string) => void;
 }
@@ -60,8 +60,8 @@ export default function ExcelUploadParser({
           return;
         }
 
-        // Pass the extracted dynamic JSON data up to the parent component workspace
-        onDataParsed(rawJsonData);
+        // 🛠️ FIX: Pass 'file.name' directly from the function argument instead of using the un-hydrated state!
+        onDataParsed(rawJsonData, file.name);
       } catch (err: any) {
         console.error('Workbook processing error:', err);
         if (onUploadError) onUploadError('Failed to parse workbook layout. Ensure the template matches.');
@@ -105,7 +105,25 @@ export default function ExcelUploadParser({
   };
 
   return (
-    <div className="w-full">
+    <div className="w-full space-y-4">
+       {/* 🛠️ CRITICAL UPLOAD SPECIFICATIONS RED BANNER NOTIFICATION */}
+        <div className="bg-red-50 border-2 border-red-200 rounded-xl p-5 text-left text-xs space-y-2.5 shadow-sm">
+          <div className="flex items-center gap-2 text-red-800 font-black uppercase tracking-wider text-[11px]">
+            <span>⚠️</span>
+            <h4>Mandatory Ingestion Prerequisite Specifications Note:</h4>
+          </div>
+          <ul className="list-disc pl-5 text-red-700 space-y-1 font-semibold leading-relaxed">
+            <li>
+              <span className="font-black text-red-900">Filename Requirement:</span> The file name must match the exact standard format system rules: <span className="font-mono bg-red-100 px-1.5 py-0.5 rounded text-red-900">Tamanna_MonthYear.xlsx</span> for Broadband or <span className="font-mono bg-red-100 px-1.5 py-0.5 rounded text-red-900">Tamanna_LC_MonthYear.xlsx</span> for Leased Circuits (e.g., <span className="italic font-bold text-red-900">Tamanna_Jun2026.xlsx</span>).
+            </li>
+            <li>
+              <span className="font-black text-red-900">Department Portal Cleanup:</span> Open your downloaded statement spreadsheet and <span className="underline font-black text-red-900">DELETE the first 2 rows</span> entirely before hitting the upload zone.
+            </li>
+            <li>
+              <span className="font-black text-red-900">Merge Formatting Removal:</span> Unmerge any merged cells, columns, or rows to keep your data table headers flat, simple, and clean for processing.
+            </li>
+          </ul>
+        </div>
       <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}

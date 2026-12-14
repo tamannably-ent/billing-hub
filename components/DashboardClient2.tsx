@@ -6,25 +6,37 @@ import ExcelUploadParser from '@/components/ExcelUploadParser';
 import { uploadBothData } from '@/app/actions/uploadReport1';
 import * as XLSX from 'xlsx';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
+// import { getServerSession } from 'next-auth';
+// import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 
 
 interface LogRow {
-  month: string;
+  billingMonth: string;
   account: string;
-  phone: string;
-  bbId?: string;
-  serviceStartDate: string;
-  invoice: number;
-  share: number;
-  remarks?: string;
+  phone: string;  // SERVICE NO maps here -> into phone placeholder -> phone placeholder
+  bbId?: string; // BB ID maps here -> into bbId placeholder -> bbId placeholder
+  serviceStartDate: string; // SERVICE START DATE
+  invoice: number; // BILL AMOUNT maps here -> into invoice placeholder -> invoice placeholder
+  share: number; // REVENUE_SHARE maps here -> into share placeholder -> share placeholder  
+  remarks?: string; // REMARKS maps here -> into remarks placeholder -> remarks placeholder 
+  billingCycleId?: string;
+  ftthFmc?: number;
+  ottFee?: number;
+  darkFiber?: number;
+  ftthDis?: number;
+  otf?: number;
 }
 
 interface DashboardClientProps {
   ftthInitial: LogRow[];
   llInitial: LogRow[];
+  email: string;
+
+  // Enforce permanent superadmin
+  isSuperAdmin: boolean;
 }
 
-export default function DashboardClient({ ftthInitial, llInitial }: DashboardClientProps) {
+export default function DashboardClient({ ftthInitial, llInitial, email, isSuperAdmin }: DashboardClientProps) {
   const [activeTab, setActiveTab] = useState<'FTTH' | 'LEASED_LINE'>('FTTH');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -49,6 +61,15 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
   // 🛠️ NEW TIMER STATE: Tracks the processing duration elapsed in seconds
   const [elapsedTime, setElapsedTime] = useState<number>(0);
 
+   // New deletion state trackers
+   const [markedForDelete, setMarkedForDelete] = useState<string[]>([]);
+   const [showDeleteModal, setShowDeleteModal] = useState(false);
+   const [delete2FACode, setDelete2FACode] = useState('');
+   const [isDeleting, setIsUploadingDeletion] = useState(false);
+   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+   const [isExpandedDeletionView, setIsExpandedDeletionView] = useState(false);
+
   // 1. Direct active state target toggle pointer (Isolates collections completely)
   const activeTabRawData = useMemo(() => {
     return activeTab === 'FTTH' ? ftthInitial : llInitial;
@@ -56,7 +77,7 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
 
   // Extract unique Month-Year selection keys dynamically from the raw array loop
   const availableMonths = useMemo(() => {
-    const months = activeTabRawData.map((row) => row.month).filter(Boolean);
+    const months = activeTabRawData.map((row) => row.billingMonth).filter(Boolean);
     const uniqueMonths = Array.from(new Set(months));
 
     // Calendar matrix dictionary used to convert names back into numberic index
@@ -158,7 +179,7 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
 
   // 2. Primary Filter Tier: Filter initial rows by checked Month-Year checkboxes
   const monthFilteredData = useMemo(() => {
-    return activeTabRawData.filter((row) => targetActiveMonths.includes(row.month))
+    return activeTabRawData.filter((row) => targetActiveMonths.includes(row.billingMonth))
   }, [targetActiveMonths, activeTabRawData])
 
   // 3. Pivot Transformation: Group by telephone number and aggregate values horizontally
@@ -170,13 +191,17 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
       serviceStartDate: string;
       invoiceSum: number;
       shares: Record<string, number>;
+      // billingCycleId: string;
+      billingMonth: string;
       recordCount: number;  // Tracker to flag duplicate row counts
       endpointTags: Record<string, Set<string>>;
       // 🛠️ Track individual spreadsheet row breakdowns for the hover tooltips
-      rowSplits: Array<{ month: string; phone: string, invoiceNum: string; share: number; invoice: number }>;
+      rowSplits: Array<{ 
+        month: string; 
+        phone: string; share: number; invoice: number; ftthFmc: number; ottFee: number; ftthOntFee: number; ftthDis: number; otf: number; revenueSharePercent: number; }>;
     }> = {};
 
-    monthFilteredData.forEach((row: LogRow) => {
+    monthFilteredData.forEach((row: any) => {
       const identityKey = String(row.account || '').trim();
 
       if(!identityKey || identityKey === 'undefined') return; // skip empty rows safely
@@ -190,6 +215,8 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
           serviceStartDate: String(row.serviceStartDate),
           invoiceSum: 0,
           shares: {}, 
+          // billingCycleId: String(row.billingCycleId || ''),
+          billingMonth: String(row.billingMonth || ''),
           recordCount: 0,
           endpointTags: {},
           rowSplits: [] // Initialize itemized array context
@@ -201,19 +228,28 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
 
       grouped[identityKey].invoiceSum += Number(row.invoice || 0);
 
-      grouped[identityKey].shares[row.month] = (grouped[identityKey].shares[row.month] || 0) + Number(row.share || 0);
+      // grouped[identityKey].shares[row.billingMonth] = (grouped[identityKey].shares[row.billingMonth] || 0) + Number(row.share || 0);
+      // 🛠️ KEY COMPILATION: Map the revenue figures strictly to the matching [MONTH-YEAR] coordinate keys
+      const monthYearKey = String(row.billingMonth || '').toUpperCase().trim();
+      grouped[identityKey].shares[monthYearKey] = (grouped[identityKey].shares[monthYearKey] || 0) + Number(row.share || 0);
+
 
        // 🛠️ Save itemized splits for the hover tooltip popup window layout
        grouped[identityKey].rowSplits.push({
-        month: row.month,
+        month: row.billingMonth, // billingMonth reference
         phone: row.phone,
-        invoiceNum: (row as any).invoiceNum || 'N/A', // Captures raw invoice reference tokens safely
         invoice: Number(row.invoice || 0),
-        share: Number(row.share || 0)
+        share: Number(row.share || 0),
+        ftthFmc: row.ftthFmc || 0,
+        ottFee: row.ottFee || 0,
+        ftthOntFee: row.ftthOntFee || 0,
+        ftthDis: row.ftthDis || 0,
+        otf: row.otf || 0,
+        revenueSharePercent: Number(row.revenueSharePercent || 50),
       });
 
       // Extract endpoint tags from remarks (e.g., "[END_A]") to verify uniqueness
-      if (!grouped[identityKey].endpointTags[row.month]) {
+      if (!grouped[identityKey].endpointTags[row.billingMonth]) {
         grouped[identityKey].endpointTags[row.month] = new Set<string>();
       }
 
@@ -222,9 +258,9 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
 
       
       if (remarksText.includes('END_A') || remarksText.includes('END_A]')) {
-        grouped[identityKey].endpointTags[row.month].add('END_A');
+        grouped[identityKey].endpointTags[row.billingMonth].add('END_A');
       } else if (remarksText.includes('END_B') || remarksText.includes('END_B]')) {
-        grouped[identityKey].endpointTags[row.month].add('END_B');
+        grouped[identityKey].endpointTags[row.billingMonth].add('END_B');
       } else {
         // Fallback marker for plain row lines
         grouped[identityKey].endpointTags[row.month].add('END_A');
@@ -232,7 +268,14 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
     });
 
     // 🛠️ FIX: Sort the results dynamically by Billing Account (Ascending order)
-    return Object.values(grouped).sort((a, b) => a.account.localeCompare(b.account, undefined, { numeric: true }));
+    // return Object.values(grouped).sort((a, b) => a.account.localeCompare(b.account, undefined, { numeric: true }));
+    // Convert the accumulator dictionary safely into flat arrays
+    return Object.values(grouped).sort((a, b) => {
+      // 🛠️ SORT ENGINE OVERRIDE: Parses string dates into active timestamps to sort chronologically (Oldest connections first)
+      const dateA = a.serviceStartDate && a.serviceStartDate !== '-' ? new Date(a.serviceStartDate.split('-').reverse().join('-')) : new Date(0);
+      const dateB = b.serviceStartDate && b.serviceStartDate !== '-' ? new Date(b.serviceStartDate.split('-').reverse().join('-')) : new Date(0);
+      return dateA.getTime() - dateB.getTime();
+    });
   }, [monthFilteredData, activeTab]);
 
   // console.log(pivotedResults);
@@ -291,12 +334,25 @@ export default function DashboardClient({ ftthInitial, llInitial }: DashboardCli
   }, [finalFilteredResults, activeMonthColumns]);
 // components/DashboardClient.tsx (Part 3 - Excel Upload Parsers & File Exporters)
 
-const handleExcelParsed = async (parsedData: any[]) => {
+const handleExcelParsed = async (parsedData: any[], uploadedFileName: string) => {
   if (!parsedData || parsedData.length === 0) return;
 
   setSyncMessage(null);
   setSelectedMonths([]);
   setCurrentPage(1);
+
+   // 🛠️ AUTOMATED TAB ROUTER: Detect if the incoming filename belongs to a Leased Line sheet
+   const filenameClean = String(uploadedFileName || '').toUpperCase().trim();
+   const isIncomingLeasedLine = filenameClean.includes('LC') || filenameClean.includes('_LC_') || filenameClean.includes('LEASED');
+
+   // Automatically switch active workspace view tabs to prevent mapping drops
+   if (isIncomingLeasedLine) {
+     setActiveTab('LEASED_LINE'); // 🚀 Instantly pivots UI grid layout settings to enterprise parameters
+     console.log("📡 Client Router: Redirected execution channel focus onto Leased Line grids.");
+   } else {
+     setActiveTab('FTTH');
+   }
+   
   setIsUploading(true);
   setUploadProgress({ total: parsedData.length, processed: 0, percentage: 0 });
   
@@ -316,11 +372,21 @@ const handleExcelParsed = async (parsedData: any[]) => {
       for (let i = 0; i < cleanSerialized.length; i += CLIENT_CHUNK_SIZE) {
         const chunk = cleanSerialized.slice(i, i + CLIENT_CHUNK_SIZE);
         
-        const result = await uploadBothData(chunk);
+        const result = await uploadBothData(chunk, uploadedFileName);
         
+        if (!result) {
+          clearInterval(timerInterval);
+          const fallbackErr = "Server network response dropped unexpectedly.";
+          setSyncMessage({ type: 'error', text: fallbackErr });
+          alert(`❌ Database Sync Failure:\n\n${fallbackErr}`);
+          setIsUploading(false);
+          setUploadProgress(null);
+          return;
+        }
+
         if (!result.success) {
-          clearInterval(timerInterval); // Stop clock on failure
-          setSyncMessage({ type: 'error', text: result.error });
+          clearInterval(timerInterval);
+          setSyncMessage({ type: 'error', text: result.error || 'Unknown upload error.' });
           alert(`❌ Database Sync Failure:\n\n${result.error}`);
           setIsUploading(false);
           setUploadProgress(null);
@@ -374,18 +440,44 @@ const handleExcelParsed = async (parsedData: any[]) => {
 const handleDownloadExcel = () => {
   try {
     if (finalFilteredResults.length === 0) return;
+
+    // 🛠️ SORT ENGINE OVERRIDE FOR DOWNLOADS: Sort records chronologically by Service Start Date before generation
+    const sortedDownloadData = [...finalFilteredResults].sort((a, b) => {
+      const dateA = a.serviceStartDate && a.serviceStartDate !== '-' ? new Date(a.serviceStartDate.split('-').reverse().join('-')) : new Date(0);
+      const dateB = b.serviceStartDate && b.serviceStartDate !== '-' ? new Date(b.serviceStartDate.split('-').reverse().join('-')) : new Date(0);
+      return dateA.getTime() - dateB.getTime();
+    });
     
-    const exportRows = finalFilteredResults.map((row, idx) => {
+    const exportRows = sortedDownloadData.map((row, idx) => {
+
+      const sharePercentFactor = row.rowSplits?.[0]?.revenueSharePercent || (activeTab === 'FTTH' ? 50 : 50);
+        
+      // 🛠️ TEXT MERGING CONCATENATION: Combine the phone key and ratio inside brackets
+      const combinedIdentityKeyWithRatio = `${row.phone} (${sharePercentFactor}%)`;
+
       const baseRow: Record<string, any> = {
         'sl.No.': idx + 1,
         'Telephone number': row.phone,
+        'Revenue Share': sharePercentFactor,
         'Billing Account': row.account,
         'Service start date': row.serviceStartDate,
         'Total Invoice Amount': row.invoiceSum,
       };
       // Inject dynamic monthly parameters horizontally column-wise
       activeMonthColumns.forEach((m) => {
+        // A. Total revenue share amount 
         baseRow[`${m} share`] = row.shares[m] || 0;
+
+        // B. calculate ONT share dynamically
+        let monthlyOntShareTotal = 0;
+        (row.rowSplits || []).forEach((split: any) => {
+          if(String(split.month).toUpperCase().trim() === String(m).toLocaleUpperCase().trim()){
+            // Extract ONT specific commission (both FTTH ONT and Leased Line ONT)
+            monthlyOntShareTotal += Number(split.ftthOntFee || split.ontComm || 0);
+          }
+        });
+
+        baseRow[`${m} ONT SHARE`] = monthlyOntShareTotal;
       });
       return baseRow;
     });
@@ -394,9 +486,22 @@ const handleDownloadExcel = () => {
     ws['!cols'] = [{ wch: 8 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 22 }, ...activeMonthColumns.map(() => ({ wch: 18 }))];
     
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Pivoted Report');
-    XLSX.writeFile(wb, `${activeTab}_Pivoted_Revenue_Report.xlsx`);
-  } catch (error) {
+    XLSX.utils.book_append_sheet(wb, ws, `${activeTab} Revenue Ledger`);
+
+    // Extract target Year
+    const selectedYearToken = selectedYears.length > 0 ? selectedYears[0] : new Date().getFullYear().toString();
+
+    // active network titles to format string eontext
+    const prefixTitle = activeTab === 'FTTH' ? 'Tamanna_FTTH' : 'Tamanna_LC';
+    const outputFileName = `${prefixTitle}_Revenue_report_${selectedYearToken}.xlsx`;
+
+    // trigger standard hardware browser file download save sequence
+    XLSX.writeFile(wb, outputFileName);
+    console.log(`📁 Successfully generated and exported ledger report asset sheet: ${outputFileName}`);
+    // XLSX.writeFile(wb, `${activeTab}_Pivoted_Revenue_Report.xlsx`);
+
+  } catch (error: any) {
+    console.error('Excel Export Engine Generation Crashed:', error);
     alert('Failed to generate export file pipeline configuration.');
   }
 };
@@ -421,6 +526,43 @@ const handleDownloadExcel = () => {
     const interval = setInterval(checkStorageFootprint, 60000);
     return () => clearInterval(interval);
   }, [ftthInitial, llInitial]); // Refreshes automatically whenever database rows change
+
+  //New Deletion State Trackers
+  const handleMarkMonthForDeletion = (mStr: string) => {
+    setMarkedForDelete((prev) => 
+      prev.includes(mStr) ? prev.filter((m) => m !== mStr) : [...prev, mStr]
+    );
+  };
+
+  const triggerRequestDeletionCode = async () => {
+    const { generateAndSend2FA } = await import('@/app/actions/twoFactor');
+    // Fetch active session email dynamically from browser session layers
+    const userEmail = email || 'admin@telecom.com'; // Fallback mockup indicator placeholder
+    await generateAndSend2FA(userEmail || '');
+    setDeleteError(null);
+    setDelete2FACode('');
+    setShowDeleteModal(true);
+  };
+
+  const executeConfirmedPurge = async () => {
+    setIsUploadingDeletion(true);
+    setDeleteError(null);
+    
+    const { deleteMonthlyRecordsAction } = await import('@/app/actions/deleteReports');
+    const res = await deleteMonthlyRecordsAction({
+      months: markedForDelete,
+      activeTab,
+      twoFactorCode: delete2FACode
+    });
+
+    if (res.success) {
+      alert('🗑️ Selected billing cycles have been purged successfully!');
+      window.location.reload();
+    } else {
+      setDeleteError(res.error || 'Failed to complete transaction.');
+      setIsUploadingDeletion(false);
+    }
+  };
 
 
 return (
@@ -478,7 +620,10 @@ return (
     {/* EXCEL UPLOAD DISTRIBUTOR CONTAINER ZONE */}
     <section className="rounded-xl bg-white p-6 border shadow-sm">
       <h2 className="text-sm font-semibold text-gray-700 mb-3">Upload Latest {activeTab === 'FTTH' ? 'FTTH' : 'Leased Line'} Spreadsheet Log</h2>
-      <ExcelUploadParser onDataParsed={handleExcelParsed} onUploadError={(err) => setSyncMessage({ type: 'error', text: err })} />
+      <ExcelUploadParser 
+        onDataParsed={handleExcelParsed} 
+        onUploadError={(err) => setSyncMessage({ type: 'error', text: err })} 
+      />
       {syncMessage && (
         <div className={`mt-3 p-3 text-sm rounded-lg border whitespace-pre-line ${syncMessage.type === 'success' ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-800 border-red-200'}`}>
           {syncMessage.text}
@@ -552,6 +697,74 @@ return (
         )}
       </section>
 
+      {/* New Deletion Section */}
+      {isSuperAdmin && (
+
+      
+        <section className="bg-amber-200 p-6 rounded-xl border border-red-700 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b pb-2">
+            <h3 className="text-sm font-extrabold text-gray-800">📋 Ingested Ledger Cycles (Synced Data for deletion)</h3>
+            
+            {/* 🛠️ BATCH DELETE TRIGGER BUTTON */}
+            {markedForDelete.length > 0 && (
+              <button
+                onClick={triggerRequestDeletionCode}
+                className="rounded-lg bg-amber-600 hover:bg-red-700 text-white px-3 py-1.5 text-xs font-black transition-all shadow-md animate-bounce inline-flex items-center gap-1.5"
+              >
+                🗑️ Purge (Delete) Selected Cycles ({markedForDelete.length})
+              </button>
+            )}
+          </div>
+
+          {/* 🛠️ PROGRESSIVE DISCLOSURE GRID PANEL */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-3">
+              {availableMonths
+                // 🛠️ Slice available records conditionally to only render the first 5 records initially if collapsed
+                .slice(0, isExpandedDeletionView ? availableMonths.length : 5)
+                .map((mStr) => {
+                  const isTickedForPurge = markedForDelete.includes(mStr);
+                  
+                  return (
+                    <div key={mStr} className="inline-flex items-center gap-1 border rounded-xl p-1.5 hover:bg-amber-100 transition-colors shadow-sm">
+                      <span className="text-xs font-mono font-bold px-2 text-gray-700">{mStr}</span>
+                      
+                      {/* Deletion inputs remain exclusive to the Super Admin profile */}
+                      {isSuperAdmin ? (
+                        <input
+                          type="checkbox"
+                          checked={isTickedForPurge}
+                          onChange={() => handleMarkMonthForDeletion(mStr)}
+                          title="Tick to mark this billing cycle for deletion"
+                          className="rounded text-amber-600 focus:ring-amber-500 h-4 w-4 cursor-pointer mr-1"
+                        />
+                      ) : (
+                        <span className="h-1.5 w-1.5 rounded-full bg-blue-400 mx-1.5" title="Ledger cycle active"></span>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+
+            {/* 🛠️ DYNAMIC "SHOW MORE / SHOW LESS" TOGGLE ACTION BUTTON */}
+            {availableMonths.length > 5 && (
+              <div className="pt-2 flex justify-start">
+                <button
+                  type="button"
+                  onClick={() => setIsExpandedDeletionView((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-xs font-black text-blue-600 hover:text-blue-800 transition-colors bg-blue-50/50 hover:bg-blue-100 border border-blue-100 px-3 py-1.5 rounded-xl cursor-pointer shadow-sm"
+                >
+                  <span>
+                    {isExpandedDeletionView 
+                      ? 'Collapse Extra Cycles ▴' 
+                      : `Show More Available Cycles (${availableMonths.length - 5} hidden) ▾`}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     {/* DYNAMIC LOOKUP INPUT FORM SEARCH SECTION */}
     <section className="bg-white p-6 rounded-xl border shadow-sm">
       <input 
@@ -562,6 +775,7 @@ return (
         className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none text-gray-900 shadow-sm placeholder:text-gray-400" 
       />
     </section>
+   
 
     {/* PIVOT ROWS PRESENTATION MATRIX TABLES */}
     <section className="rounded-xl border bg-white shadow-sm overflow-hidden">
@@ -630,12 +844,24 @@ return (
       <div className="overflow-x-auto max-w-full scrollbar-thin scrollbar-thumb-gray-200">
         <table className="w-full text-left text-sm border-collapse">
           <thead>
-            <tr className="bg-gray-100 text-gray-600 text-xs font-bold uppercase tracking-wider border-b border-gray-200">
+            <tr className="bg-gray-300 text-gray-900 text-xs font-bold uppercase tracking-wider border-b border-gray-200">
+               {/* <th className="px-6 py-3 text-left">Billing Month</th> */}
               <th className="px-6 py-3">Billing Account</th>
-              {activeTab === 'FTTH' && (
+              {/* {activeTab === 'FTTH' && (
                 <th className="px-6 py-3">Telephone Num</th>
-              )}
-              <th className="px-6 py-3">{activeTab === 'FTTH' ? 'BB UserId' : 'Circuit ID'}</th>
+              )} */}
+              <th className="px-6 py-3">
+                {activeTab === 'FTTH' ? 
+                  (
+                    <>
+                      <span>{'Tel. No.' }</span>
+                      <span className="text-xs font-mono font-black text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100 ml-2 select-none shadow-sm">
+                        {'share %'}
+                      </span>
+                    </>
+                  ) : 'Circuit ID'
+                }
+              </th>
               <th className="px-6 py-3">Service Start Date</th>
               <th className="px-6 py-3 text-right">Total Invoice Sum</th>
               {activeMonthColumns.map(m =>(
@@ -655,6 +881,10 @@ return (
 
                 const shouldHighlightRow = isMultiEndpointCircuit || isFTTHDuplicate;
 
+                const shareRatioFactor = row.rowSplits && row.rowSplits.length > 0 
+                    ? row.rowSplits[0].revenueSharePercent 
+                    : 50; // 🛡️ Solid 50% fallback safeguard case if the split array is empty
+
                 return(
                   <tr 
                     key={idx} 
@@ -666,6 +896,8 @@ return (
                         : 'hover:bg-gray-50/80'
                     }`}
                   >
+
+
                      {/* 🛠️ FIRST COLUMN: ACCOUNT NUMBER + HOVER POPUP INTERACTIVE TOOLTIP */}
                     <td className="px-6 py-4 font-mono text-gray-900 font-bold relative group">
                       <div className="flex items-center gap-2 cursor-help">
@@ -680,37 +912,40 @@ return (
 
                       {/* 🛠️ CSS-POWERED INTERACTIVE FLOATING HOVER POPUP LAYOUT CARD */}
                       {isFTTHDuplicate && (
-                        <div className="absolute left-1/4 top-10 hidden group-hover:block z-30 bg-slate-900 text-white rounded-xl p-4 shadow-2xl border border-slate-700 w-80 font-sans transform scale-95 group-hover:scale-100 transition-all duration-150">
-                          <div className="border-b border-slate-700 pb-2 mb-2 flex items-center justify-between">
-                            <span className="text-xs font-bold text-amber-400">📊 Duplicate Row Breakdown</span>
-                            <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-mono">{row.account}</span>
-                          </div>
-                          
-                          {/* Scrollable Mini Ledger Sheet list wrapper */}
-                          <div className="max-h-48 overflow-y-auto space-y-2 pr-1 scrollbar-thin scrollbar-thumb-slate-700">
-                            {row.rowSplits.map((split, sIdx) => (
-                              <div key={sIdx} className="text-[11px] bg-slate-950/60 p-2 rounded border border-slate-800 flex items-center justify-between gap-2">
-                                <div>
-                                  <span className="font-bold text-slate-200 block">{split.month}</span>
-                                  <span className="text-[10px] text-slate-500 font-mono">Inv: {split.invoiceNum}</span>
-                                  <span className="text-[10px] text-amber-500 font-mono">Inv: {split.phone}</span>
-                                </div>
-                                <div className="text-right">
-                                  <span className="text-slate-300 block">Gross: ₹{split.invoice}</span>
-                                  <span className="font-bold text-emerald-400">Share: ₹{split.share}</span>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                          
-                          {/* Small indicator layout arrow pointing upwards to the source element row */}
-                          <div className="absolute -top-1.5 left-6 w-3 h-3 bg-slate-900 transform rotate-45 border-t border-l border-slate-700"></div>
+                        <div className="absolute left-1/4 top-10 hidden group-hover:block z-50 bg-slate-950 text-white rounded-xl p-4 shadow-2xl border border-slate-800 w-96 text-left">
+                        <div className="border-b border-slate-800 pb-2 mb-2 flex items-center justify-between">
+                          <span className="text-xs font-bold text-amber-400">📊 Advanced Billing Components Breakdown</span>
                         </div>
+                        
+                        <div className="max-h-64 overflow-y-auto space-y-3 font-sans pr-1 text-[11px]">
+                          {row.rowSplits.map((split: any, sIdx: number) => (
+                            <div key={sIdx} className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 space-y-1.5">
+                              <div className="flex justify-between border-b border-slate-800 pb-1 font-bold text-slate-200">
+                                <span>Cycle: {split.month}</span>
+                                <span className="text-emerald-400">Share: ₹{split.share}</span>
+                              </div>
+                              
+                              {/* Detailed Pricing Component Rows */}
+                              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-slate-400 font-mono text-[10px]">
+                                <div className="flex justify-between"><span>Gross Amt:</span> <span className="text-slate-200">₹{split.invoice}</span></div>
+                                <div className="flex justify-between"><span>FTTH FMC:</span> <span className="text-slate-200">₹{split.ftthFmc || 0}</span></div>
+                                <div className="flex justify-between"><span>OTT Fee:</span> <span className="text-slate-200">₹{split.ottFee || 0}</span></div>
+                                <div className="flex justify-between"><span>ONT Share:</span> <span className="text-slate-200">₹{split.ftthOntFee || 0}</span></div>
+                                <div className="flex justify-between"><span>Discounts:</span> <span className="text-red-400">-₹{split.ftthDis || 0}</span></div>
+                                <div className="flex justify-between"><span>OTF Share:</span> <span className="text-blue-400">₹{split.otf || 0}</span></div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                       )}
                     </td>
                       
-                    <td className="px-6 py-4 font-mono text-gray-900 font-bold flex items-center gap-2">
+                    <td className="px-6 py-4 w-[250px] font-mono text-gray-900 flex items-center gap-2">
                       <span>{row.phone}</span>
+                      <span className="text-xs font-mono font-black text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100 ml-2 select-none shadow-sm">
+                        {shareRatioFactor}%
+                      </span>
                       
                       {/* 🛠️ Dynamic visual info badge overlay icon flag */}
                       {isMultiEndpointCircuit && (
@@ -719,10 +954,10 @@ return (
                         </span>
                       )}
                     </td>
-                    {activeTab === 'FTTH' && (
+                    {/* {activeTab === 'FTTH' && (
                         <td className="px-6 py-4 text-gray-600 font-semibold">{row.bbId || '-'}</td>
                       
-                    )}
+                    )} */}
                     {/* {activeTab === 'LEASED_LINE' && (
                         <td className="px-6 py-4 text-gray-600 font-semibold">{row.phone || '-'}</td>
                     )} */}
@@ -762,10 +997,18 @@ return (
               <tr>
                 <td className="px-6 py-4 text-gray-800">Grand Total</td>
                 
-                <td colSpan={activeTab==='FTTH' ? 3 : 2 } className="px-6 py-4 text-xs font-semibold text-gray-400 uppercase tracking-wider">{totalRecords} Distinct Profiles Matrixed</td>
+                <td colSpan={activeTab==='FTTH' ? 2 : 2 } className="px-6 py-4 text-xs font-semibold text-gray-400 uppercase tracking-wider">{totalRecords} Distinct Profiles Matrixed</td>
                 <td className="px-6 py-4 text-right text-gray-900 font-extrabold bg-gray-200/30">₹{columnGrandTotals.invoiceGrandTotal.toLocaleString('en-IN')}</td>
                 {activeMonthColumns.map(m => (
-                  <td key={m} className="px-6 py-4 text-right font-extrabold text-emerald-700 bg-emerald-50/30">
+                  <td 
+                    key={m} 
+                    // 🛠️ ALIGNMENT FIX: Tints individual cells to match active billingMonth column filters seamlessly
+              className={`px-6 py-4 text-right font-extrabold transition-colors ${
+                columnGrandTotals.monthlyShareTotals[m] > 0 
+                  ? 'text-amber-800 bg-amber-100/30' 
+                  : 'text-emerald-600'
+              }`}
+                  >
                     ₹{(columnGrandTotals.monthlyShareTotals[m] || 0).toLocaleString('en-IN')}
                   </td>
                 ))}
@@ -837,6 +1080,63 @@ return (
           </div>
         </div>
       )}
+
+      {/* Place this block at the absolute bottom of your main return layout JSX code container */}
+
+      {/* 🔒 TWO-FACTOR AUTHENTICATED DELETION DIALOG OVERLAY */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md transition-opacity">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl border space-y-4 text-center animate-fadeIn">
+            <div className="h-12 w-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-xl font-bold mx-auto animate-pulse">
+              🚨
+            </div>
+            
+            <div className="space-y-1">
+              <h3 className="text-lg font-black text-slate-900">Confirm Ledger Destruction</h3>
+              <p className="text-xs text-slate-400 font-medium leading-relaxed">
+                You are about to completely delete the following billing cycles from the database:
+                <span className="block font-mono font-bold text-red-600 bg-red-50 p-2 rounded-lg mt-1">{markedForDelete.join(', ')}</span>
+              </p>
+            </div>
+
+            {deleteError && (
+              <p className="p-2 text-xs font-bold bg-red-50 border border-red-200 text-red-800 rounded-lg">{deleteError}</p>
+            )}
+
+            {/* 2FA Input Verification Form Field */}
+            <div className="text-left space-y-1.5">
+              <label className="block text-xs font-black uppercase text-slate-500 tracking-wider">6-Digit Email Verification Code</label>
+              <input
+                type="text"
+                maxLength={6}
+                value={delete2FACode}
+                onChange={(e) => setDelete2FACode(e.target.value.replace(/\D/g, ''))}
+                placeholder="000000"
+                className="w-full text-center rounded-xl border border-gray-300 py-2.5 text-xl font-black text-slate-800 tracking-[6px] focus:border-red-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="rounded-xl border border-gray-300 py-2.5 text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors"
+              >
+                Cancel & Abort
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting || delete2FACode.length !== 6}
+                onClick={executeConfirmedPurge}
+                className="rounded-xl bg-red-600 hover:bg-red-700 font-bold text-xs text-white shadow-md transition-all disabled:opacity-40 flex items-center justify-center"
+              >
+                {isDeleting ? 'Purging records...' : 'Confirm Destruction 🗑️'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
 
     🛠️ REAL-TIME FULL-SCREEN INTERACTIVE PROCESSING LOADING BACKDROP OVERLAY
     {/* {isPending && (

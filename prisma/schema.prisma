@@ -61,66 +61,123 @@ model Session {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-// 1. Core Profile Document Collection
+// prisma/schema.prisma (Replace your Subscriber & BillingRecord layouts with this)
+
 model Subscriber {
-  id                  String          @id @map("_id") @db.ObjectId
+  id                  String          @id @map("_id")
   billingAccountNum   String          @map("billing_account_num")
-  telephoneNum        String          @map("telephone_num")
-  bbUserId            String          @map("bb_user_id")
-  serviceType         String          @map("service_type")
-  serviceStartDate    DateTime        @map("service_start_date")
-  zone                String
-  circle              String
-  ba                  String
-  ssa                 String
-  oltIpAddress        String          @map("olt_ip_address")
-  maintFranchiseeCode String          @map("maint_franchisee_code")
-  
-  // Embedded Document Array native to MongoDB patterns
+  telephoneNum        String          @unique @map("telephone_num") // SERVICE NO column
+  bbUserId            String?         @map("bb_user_id")           // Fallback slot
+  serviceStartDate    DateTime?       @map("service_start_date")   // CONTR EFF DATE column
+  zone                String          @default("SZ")
+  circle              String          @default("KT")
+  ba                  String          @default("BLY")
+  ssa                 String          @default("BLY")
+  oltIpAddress        String?         @map("olt_ip_address")       // OLT IP column
+  maintFranchiseeCode String?         @map("maint_franchisee_code") // ORG CODE column
   billingRecords      BillingRecord[]
 
-  @@index([telephoneNum])
-  @@index([bbUserId])
+  // @@index([telephoneNum])
+  @@index([billingAccountNum])
 }
 
-// 2. Composite Nested Object Structural Type
 type BillingRecord {
-  commissionMonth          String   @map("commission_month") // e.g., "JAN-2026"
-  invoiceNum               String   @map("invoice_num")
-  invoiceDate              DateTime @map("invoice_date")
-  totalInvoiceAmount       Float    @map("total_invoice_amount")
-  paymentStatus            String   @map("payment_status")
-  revenueShareAmtGenerated Float?   @map("revenue_share_amt_generated")
-  remarks                  String?
+  commissionMonth          String    @map("commission_month")     // Derived from BILLING CYCLE ID / Dates
+  billingMonth             String    @map("billing_month")        // Filename Extracted Month-Year
+  billingCycleId           String    @map("billing_cycle_id")     // BILLING CYCLE ID column
+  billNumber               String?   @map("bill_number")          // BILL NBR column
+  paidDate                 DateTime? @map("paid_date")            // PAID DATE column
+  cycleBeginDate           DateTime? @map("cycle_begin_date")     // CYCLE BEGIN DATE column
+  cycleEndDate             DateTime? @map("cycle_end_date")       // CYCLE END DATE column
+  commType                 String?   @map("comm_type")            // COMM TYPE column
+  franchiseeServiceCode    String?   @map("franchisee_service_code") // Franchisee Service Code column
+  billAmount               Float     @map("bill_amount")          // BILL AMOUNT column
+  paidAmount               Float     @map("paid_amount")          // PAID AMOUNT column
+  settledCharge            Float     @map("settled_charge")       // SETTLED CHARGE column
+  ftthFmc                  Float     @map("ftth_fmc")             // FTTH FMC column
+  ftthDis                  Float     @map("ftth_dis")             // FTTH DIS column
+  ottFee                   Float     @map("ott_fee")              // OTT FEE column
+  ftthbbUsage              Float     @map("ftth_bb_usage")        // FTTHBB USAGE column
+  ftthbbUsageDiscount      Float     @map("ftth_bb_usage_discount")
+  ftthvUsage               Float     @map("ftth_v_usage")         // FTTHV USAGE column
+  ftthvUsageDiscount       Float     @map("ftth_v_usage_discount")
+  ftthOntFee               Float     @map("ftth_ont_fee")         // FTTH ONT FEE column
+  ftthOntDis               Float     @map("ftth_ont_dis")         // FTTH ONT DIS column
+  ftthOntPercent           Float     @map("ftth_ont_percent")     // FTTH ONT PERCENT column
+  creditNote               Float     @map("credit_note")          // CREDIT NOTE column
+  paymentReversal          Float     @map("payment_reversal")     // PAYMENT REVERSAL column
+  totalInvoiceAmount       Float     @map("total_invoice_amount") // BILL AMOUNT fallback
+  paymentStatus            String    @map("payment_status")       // REMARKS or hardcoded fallback
+  revenueShareAmtGenerated Float     @map("revenue_share_amt_generated") // REVENUE_SHARE column
+  revenueSharePercent      Float     @map("revenue_share_percent") // REVENUE SHARE PERCENT column
+  otf                      Float     @map("otf")                  // OTF column
+  darkFiber                Float     @map("dark_fiber")           // DARK FIBER column
+  remarks                  String    @map("remarks")              // REMARKS column
 }
 
-// 🛠️ 2. Isolated Leased Line / Leased Circuits Collection
+
+// prisma/schema.prisma (Replace LeasedLine & LeasedLineRecord definitions with this)
+
 model LeasedLine {
   id                  String             @id @map("_id")
-  billingAccountNum   String             @map("billing_account_num")
-  lcId                String             @unique @map("lc_id") // Leased Circuit ID parameter flag
-  serviceSubtype      String             @map("service_subtype") // e.g., MPLS VPN LC, P2P LC
-  bandwidth           String             @map("bandwidth") // e.g., 2 MBPS, 4 MBPS
-  serviceStartDate    DateTime           @map("service_start_date")
-  zone                String
-  circle              String
-  ba                  String
-  ssa                 String
-  oltIpAddress        String             @map("olt_ip_address")
-  maintFranchiseeCode String             @map("maint_franchisee_code")
-  billingRecords      LLBillingRecord[]
+  billingAccountNum   String             @map("billing_account_num") // ACC NUM column
+  customerAcc         String?            @map("customer_acc")        // CUSTOMER ACC column
+  lcId                String             @unique @map("lc_id")        // LC ID column
+  zone                String             @default("SZ")
+  circle              String             @default("KT")
+  ba                  String             @default("BLY")
+  ssa                 String             @default("BLY")
+  serviceStartDate    DateTime?          @map("service_start_date")   // BILLING START DAT fallback
+  oltIpAddress        String?            @map("olt_ip_address")       // OLT_IP column
+  maintFranchiseeCode String?            @map("maint_franchisee_code") // ORG CODE
+  billingRecords      LeasedLineRecord[]
 
-  @@index([billingAccountNum])    // Index kept for fast searching lookups instead of unique constraints
+  // @@index([lcId])
+  @@index([billingAccountNum])
 }
 
-type LLBillingRecord {
-  commissionMonth          String   @map("commission_month") // Maps directly to CHARGE MONTH row items
-  invoiceNum               String   @map("invoice_num")
-  invoiceDate              DateTime @map("invoice_date")
-  totalInvoiceAmount       Float    @map("total_invoice_amount")
-  paymentStatus            String   @map("payment_status")
-  revenueShareAmtGenerated Float?   @map("revenue_share_amt_generated")
-  remarks                  String?
+type LeasedLineRecord {
+  commissionMonth          String    @map("commission_month")     // Derived from filename/CHARGE MONTH
+  billingMonth             String    @map("billing_month")        // Standardised Month-Year code
+  serviceSubtype           String?   @map("service_subtype")      // SERVICE SUBTYPE column
+  maintFranCode            String?   @map("maint_fran_code")      // MAINT FRAN CODE column
+  maintFranCat             String?   @map("maint_fran_cat")       // MAINT FRAN CAT column
+  billingStartDat          DateTime? @map("billing_start_dat")    // BILLING START DAT column
+  billingEndDat            DateTime? @map("billing_end_dat")      // BILLING END DAT column
+  lcEnd                    String?   @map("lc_end")               // LC END column (END_A / END_B)
+  bandwidth                String?   @map("bandwidth")            // BANDWIDTH column
+  fiberLength              Float     @map("fiber_length")         // FIBER LENGTH column
+  bwChangeFlag             String?   @map("bw_change_flag")       // BW CHANGE FLAG column
+  lastBillDate             DateTime? @map("last_bill_date")       // LAST BILL DATE column
+  lastInvDate              DateTime? @map("last_inv_date")        // LAST INV DATE column
+  lastInvNum               String?   @map("last_inv_num")         // LAST INV NUM column
+  lastGstInvNum            String?   @map("last_gst_inv_num")     // LAST GST INV NUM column
+  lastInvNetMny            Float     @map("last_inv_net_mny")     // LAST INV NET MNY column
+  lastInvTaxMny            Float     @map("last_inv_tax_mny")     // LAST INV TAX MNY column
+  lastInvTotalMny          Float     @map("last_inv_total_mny")   // LAST INV TOTAL MNY column
+  lastInvBalanceoutMny     Float     @map("last_inv_balanceout_mny") // LAST INV BALANCEOUT MNY column
+  lastAllocatedMny         Float     @map("last_allocated_mny")   // LAST ALLOCATED MNY column
+  lastBillPaidStatus       String?   @map("last_bill_paid_status") // LAST BILL PAID STATUS column
+  chargeMonth              String?   @map("charge_month")         // CHARGE MONTH column
+  commStartDat             DateTime? @map("comm_start_dat")       // COMM START DAT column
+  commEndDat               DateTime? @map("comm_end_dat")         // COMM END DAT column
+  ontAcqType               String?   @map("ont_acq_type")         // ONT ACQ TYPE column
+  ontType                  String?   @map("ont_type")             // ONT TYPE column
+  ontMnyForComm            Float     @map("ont_mny_for_comm")     // ONT MNY FOR COMM column
+  ontLicence               Float     @map("ont_licence")          // ONT LICENCE column
+  ontComm                  Float     @map("ont_comm")             // ONT COMM column
+  fixedAmount              Float     @map("fixed_amount")         // FIXED AMOUNT column
+  eligibleComm             Float     @map("eligible_comm")        // ELIGIBLE COMM column
+  commAmt                  Float     @map("comm_amt")             // COMM AMT column
+  finalCommAmt             Float     @map("final_comm_amt")       // FINAL COMM AMT column
+  insertDate               DateTime? @map("insert_date")          // INSERT DATE column
+  processDate              DateTime? @map("process_date")         // PROCESS DATE column
+  orgName                  String?   @map("org_name")             // ORG NAME column
+  orgCode                  String?   @map("org_code")             // ORG CODE column
+  totalInvoiceAmount       Float     @map("total_invoice_amount") // Fallback mapping match
+  paymentStatus            String    @map("payment_status")       
+  revenueShareAmtGenerated Float     @map("revenue_share_amt_generated") // mapped from FINAL COMM AMT
+  remarks                  String    @map("remarks")              
 }
 
 model TwoFactorToken {

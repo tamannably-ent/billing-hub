@@ -8,6 +8,7 @@ import Image from 'next/image';
 
 // export const revalidate = 0;
 export const instant = false;
+// export const dynamic = 'force-dynamic';
 
 async function getLiveDashboardMetrics() {
   try {
@@ -83,23 +84,39 @@ export default async function HomePage() {
 
           <div className="flex items-center gap-4">
             {!isAuthorizedAdmin ? (
-              <Link
-                href="/login"
-                className="text-xs font-bold text-slate-300 hover:text-white transition-colors px-3 py-2"
-              >
-                Admin Sign In
-              </Link>
+              <>
+                <Link
+                  href="/login"
+                  className="text-xs font-bold text-slate-300 hover:text-white transition-colors px-3 py-2"
+                >
+                  Admin Sign In
+                </Link>
+                <Link
+                  href="/dashboard" // 🛠️ FIX 1: Send to login first if not authenticated yet
+                  className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500 transition-all active:scale-95"
+                >
+                  Access Dashboard →
+                </Link>
+              </>
             ) : (
-              <span className="text-xs font-semibold text-emerald-400 hidden sm:inline">
-                ● {session?.user?.name || session?.user?.email}
-              </span>
+              <>
+                <span className="text-xs font-semibold text-emerald-400 hidden sm:inline">
+                  ● {session?.user?.name || session?.user?.email}
+                </span>
+                <Link
+                  href="/dashboard" // 🛠️ FIX 2: Route directly to dashboard since session is already verified on server!
+                  className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-500 transition-all active:scale-95"
+                >
+                  Enter Admin Panel →
+                </Link>
+              </>
             )}
-            <Link
+            {/* <Link
               href="/dashboard"
               className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500 transition-all active:scale-95"
             >
               Access Dashboard →
-            </Link>
+            </Link> */}
           </div>
         </div>
       </header>
@@ -114,8 +131,8 @@ export default async function HomePage() {
             <span>Partner Code: SKTBLY_TAMANNA • Ballari (BLY) SSA</span>
           </div>
 
-          <h1 className="text-4xl md:text-6xl font-black tracking-tight text-white leading-[1.1]">
-            Telecom Revenue Share & <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">Commission Ledger</span>
+          <h1 className="text-4xl md:text-7xl font-black tracking-tight text-white leading-[1.1]">
+            Revenue Share & <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">Commission Ledger</span>
           </h1>
 
           <p className="text-base md:text-lg text-slate-400 leading-relaxed max-w-2xl">
@@ -124,7 +141,7 @@ export default async function HomePage() {
 
           <div className="pt-2 flex flex-wrap items-center gap-4">
             <Link
-              href="/dashboard"
+              href={isAuthorizedAdmin ? "/dashboard" : "/login"}
               className="rounded-xl bg-blue-600 px-7 py-4 text-sm font-bold text-white shadow-xl shadow-blue-600/20 hover:bg-blue-500 transition-all inline-flex items-center gap-2"
             >
               <span>Launch Revenue Dashboard</span>
@@ -132,13 +149,15 @@ export default async function HomePage() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6" />
               </svg>
             </Link>
-
-            <Link
-              href="/register"
-              className="rounded-xl bg-slate-900 border border-slate-800 px-7 py-4 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition-all"
-            >
-              Provision Admin Access
-            </Link>
+            {!isAuthorizedAdmin && (
+              
+              <Link
+                href="/register"
+                className="rounded-xl bg-slate-900 border border-slate-800 px-7 py-4 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition-all"
+              >
+                Provision Admin Access
+              </Link>
+            )}
           </div>
         </div>
 
@@ -154,43 +173,74 @@ export default async function HomePage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
               {/* KPI 1: Active FTTH Profiles */}
               <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-6 space-y-2">
                 <span className="text-xs font-semibold text-slate-400 block">FTTH Profiles Tracked</span>
-                <p className="text-3xl font-black text-white font-mono">
-                  {metrics.ftthCount.toLocaleString('en-IN')}
+                <p className="text-xl font-black text-white font-mono text-right">
+                  ({metrics.ftthCount.toLocaleString('en-IN')})
+                </p>
+                <p className="text-3xl font-black text-emerald-400 font-mono">
+                  ₹{Math.round(metrics.ftthTotalShare).toLocaleString('en-IN')} 
                 </p>
                 <span className="text-[11px] text-blue-400 font-medium block">
                   Broadband & Voice Lines
                 </span>
               </div>
 
+              <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-6 space-y-2">
+                <span className="text-xs font-semibold text-slate-400 block">
+                  {/* FTTH Profiles Tracked */}&nbsp;
+                </span>
+                <p className="text-3xl font-black text-white font-mono">
+                  &nbsp;{/* {metrics.ftthCount.toLocaleString('en-IN')} */}
+                </p>
+                <p className="text-xl text-center font-black text-amber-400 font-mono">
+                  + {/* ₹{Math.round(metrics.ftthTotalShare).toLocaleString('en-IN')} */}
+                </p>
+                <span className="text-[11px] text-blue-400 font-medium block">
+                  {/* Broadband & Voice Lines */}
+                </span>
+              </div>
+              
+
               {/* KPI 2: Active Leased Circuits */}
               <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-6 space-y-2">
                 <span className="text-xs font-semibold text-slate-400 block">Leased Circuits (LC IDs)</span>
-                <p className="text-3xl font-black text-white font-mono">
-                  {metrics.llCount.toLocaleString('en-IN')}
+                <p className="text-xl font-black text-white font-mono text-right">
+                  ({metrics.llCount.toLocaleString('en-IN')})
+                </p>
+                <p className="text-3xl font-black text-blue-300 font-mono">
+                  ₹{Math.round(metrics.llTotalShare).toLocaleString('en-IN')}
                 </p>
                 <span className="text-[11px] text-indigo-400 font-medium block">
                   MPLS VPN & P2P Circuits
                 </span>
               </div>
 
-              {/* KPI 3: FTTH Cumulative Share */}
               <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-6 space-y-2">
-                <span className="text-xs font-semibold text-slate-400 block">Total FTTH Share</span>
-                <p className="text-3xl font-black text-emerald-400 font-mono">
-                  ₹{Math.round(metrics.ftthTotalShare).toLocaleString('en-IN')}
+                <span className="text-xs font-semibold text-slate-400 block">
+                  {/* FTTH Profiles Tracked */}&nbsp;
+                </span>
+                <p className="text-3xl font-black text-white font-mono">
+                  &nbsp;{/* {metrics.ftthCount.toLocaleString('en-IN')} */}
                 </p>
-                <span className="text-[11px] text-slate-500 font-medium block">
-                  Cumulative Logged Payout
+                <p className="text-xl text-center font-black text-amber-400 font-mono">
+                  = {/* ₹{Math.round(metrics.ftthTotalShare).toLocaleString('en-IN')} */}
+                </p>
+                <span className="text-[11px] text-blue-400 font-medium block">
+                  {/* Broadband & Voice Lines */}
                 </span>
               </div>
 
               {/* KPI 4: Combined Network Share */}
               <div className="rounded-2xl bg-gradient-to-br from-blue-950/60 to-slate-900 border border-blue-800/40 p-6 space-y-2">
-                <span className="text-xs font-semibold text-blue-300 block">Combined Network Share</span>
+                <span className="text-xs font-semibold text-blue-300 block">
+                  Combined Network Share
+                </span>
+                <p className="text-xl font-black text-white font-mono text-right">
+                  ({metrics.ftthCount.toLocaleString('en-IN')} + {metrics.llCount.toLocaleString('en-IN')})
+                </p>
                 <p className="text-3xl font-black text-white font-mono">
                   ₹{Math.round(metrics.combinedRevenueShare).toLocaleString('en-IN')}
                 </p>
