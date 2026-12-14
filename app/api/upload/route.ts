@@ -75,7 +75,7 @@ export async function POST(req: Request) {
               billingAccountNum,
               telephoneNum: String(row['TELEPHONE NUM'] || ''),
               bbUserId: String(row['BB USER ID'] || ''),
-              serviceType: String(row['SERVICE TYPE'] || ''),
+              // serviceType: String(row['SERVICE TYPE'] || ''),
               oltIpAddress: String(row['OLT IP ADDRESS'] || ''),
               maintFranchiseeCode: String(row['MAINT FRANCHISEE CODE'] || ''),
               billingRecords: Array.from(currentRecordsMap.values())
@@ -123,7 +123,7 @@ export async function POST(req: Request) {
               billingAccountNum: item.billingAccountNum,
               telephoneNum: item.telephoneNum,
               bbUserId: item.bbUserId,
-              serviceType: item.serviceType,
+              // serviceType: item.serviceType,
               oltIpAddress: item.oltIpAddress,
               maintFranchiseeCode: item.maintFranchiseeCode,
               billingRecords: item.billingRecords
